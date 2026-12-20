@@ -32,11 +32,11 @@ flowchart TD
     sink[Virtual audio device]
     bridge[KP70 Bridge]
     pad[KP70B]
-    game <-->|"inputs, trigger effects, rumble"| ds
+    game <-->|"inputs, trigger<br>effects, rumble"| ds
     game -->|haptics as audio| sink
     ds <--> bridge
     sink --> bridge
-    bridge <-->|"inputs, trigger and motor commands"| pad
+    bridge <-->|"inputs, trigger and<br>motor commands"| pad
 ```
 
 - The bridge reads the KP70B through the Linux driver `xpad` and creates a virtual DualSense

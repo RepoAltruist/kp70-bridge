@@ -32,11 +32,11 @@ flowchart TD
     sink[Virtuelles Audiogerät]
     bridge[KP70 Bridge]
     pad[KP70B]
-    game <-->|"Eingaben, Trigger-Effekte, Vibration"| ds
+    game <-->|"Eingaben,<br>Trigger-Effekte,<br>Vibration"| ds
     game -->|Haptik als Ton| sink
     ds <--> bridge
     sink --> bridge
-    bridge <-->|"Eingaben, Trigger- und Motorbefehle"| pad
+    bridge <-->|"Eingaben, Trigger-<br>und Motorbefehle"| pad
 ```
 
 - Die Bridge liest den KP70B über den Linux-Treiber `xpad` und legt über den Kernel einen
