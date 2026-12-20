@@ -13,6 +13,11 @@ haptics, plus a desktop app for live view, tests and per-game profiles.
 Games only send adaptive-trigger effects to a DualSense. KP70 Bridge presents the KP70B to games as
 one and translates every effect into the KP70B's own commands.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
+  <img alt="KP70 Bridge: home page with live view" src="docs/home-light.png">
+</picture>
+
 > [!WARNING]
 > **Early test version.** So far tested with one KP70B on the **wireless dongle** under **CachyOS (KDE
 > Plasma, Wayland)** only. USB cable, Bluetooth and other distributions are untested.
@@ -53,7 +58,7 @@ flowchart TD
 | **Live view** | 2D and 3D, from the front, back and sides, every input as it happens |
 | **Tests** | Triggers, rumble, sticks (drift, noise, roundness), every button including M1 to M6, PROFILE and AI |
 | **Autostart** | Keeps the controller in XInput mode and starts the bridge when it appears, removable at any time |
-| **App** | Light and dark, two designs, English and German |
+| **App** | Light and dark (follows the system), two designs, English and German |
 
 ## Requirements
 

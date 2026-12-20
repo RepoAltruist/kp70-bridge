@@ -13,6 +13,11 @@ Audio-Haptik, dazu eine Oberfläche mit Live-Ansicht, Tests und Profilen pro Spi
 Spiele schicken Effekte für adaptive Trigger nur an einen DualSense. KP70 Bridge gibt den KP70B
 gegenüber Spielen als DualSense aus und übersetzt jeden Effekt in die eigenen Befehle des KP70B.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
+  <img alt="KP70 Bridge: Übersicht mit Live-Ansicht" src="docs/home-light.png">
+</picture>
+
 > [!WARNING]
 > **Frühe Testversion.** Bisher nur mit einem KP70B über den **Funk-Dongle** unter **CachyOS (KDE
 > Plasma, Wayland)** getestet. USB-Kabel, Bluetooth und andere Distributionen sind ungetestet.
@@ -53,7 +58,7 @@ flowchart TD
 | **Live-Ansicht** | 2D und 3D, von vorn, hinten und von den Seiten, jede Eingabe sofort |
 | **Tests** | Trigger, Vibration, Sticks (Drift, Rauschen, Rundheit), alle Tasten inklusive M1 bis M6, PROFILE und AI |
 | **Autostart** | Hält den Controller im XInput-Modus und startet die Bridge, sobald er auftaucht, jederzeit entfernbar |
-| **Oberfläche** | Hell und dunkel, zwei Designs, Deutsch und Englisch |
+| **Oberfläche** | Hell und dunkel (folgt dem System), zwei Designs, Deutsch und Englisch |
 
 ## Voraussetzungen
 

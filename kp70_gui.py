@@ -317,10 +317,11 @@ EN = {
         "Entertainment.",
     "Lizenz: GPL-3.0 oder neuer": "License: GPL-3.0 or later", "App": "App",
     "Beitong KP70B als DualSense unter Linux": "Beitong KP70B as a DualSense on Linux",
-    "Hell oder dunkel schaltest du unten in der Seitenleiste um. Die Akzentfarbe gilt im Stil Schlicht. Gedrückte "
-    "Tasten leuchten in der Live-Ansicht in dieser Farbe.":
-        "Switch between light and dark at the bottom of the sidebar. The accent color applies to the Simple style. "
-        "Pressed buttons light up in this color in the live view.",
+    "Der Schalter unten in der Seitenleiste wechselt direkt zwischen hell und dunkel. Die Akzentfarbe gilt im Stil "
+    "Schlicht. Gedrückte Tasten leuchten in der Live-Ansicht in dieser Farbe.":
+        "The switch at the bottom of the sidebar flips directly between light and dark. The accent color applies to "
+        "the Simple style. Pressed buttons light up in this color in the live view.",
+    "Farbschema": "Color scheme", "Wie das System": "Same as system", "Hell": "Light", "Dunkel": "Dark",
     "Im Anwendungsmenü anzeigen": "Show in the application menu",
     "Legt {path} an. Damit erscheint die App mit eigenem Symbol im Startmenü und in der Fensterleiste.":
         "Creates {path}. The app then appears with its own icon in the application menu and the title bar.",
@@ -555,6 +556,7 @@ QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -7px 0; border-
                               border: 3px solid {popup}; }}
 QScrollBar:vertical {{ width: 10px; background: transparent; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {press}; border-radius: 4px; min-height: 30px; }}
+QScrollBar::handle:vertical:disabled {{ background: transparent; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 QToolTip {{ background: {popup}; color: {text}; border: 1px solid {border}; padding: 6px 8px; }}
@@ -762,9 +764,14 @@ class ThemeSwitch(QWidget):
         day.setColorAt(1, QColor("#ffcf73"))
         p.fillRect(track, day)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(255, 255, 255, 240))
-        p.drawEllipse(QPointF(46, 22), 9, 4)
-        p.drawEllipse(QPointF(52, 19), 6, 4)
+        cloud = QPainterPath()                             # eine Wolke als eine Flaeche: flacher Boden, drei Bogen
+        cloud.setFillRule(Qt.FillRule.WindingFill)
+        cloud.addRoundedRect(QRectF(39, 19, 19, 6), 3, 3)
+        cloud.addEllipse(QPointF(44.5, 19.5), 4, 4)
+        cloud.addEllipse(QPointF(50, 17.5), 5.5, 5.5)
+        cloud.addEllipse(QPointF(55, 20.5), 3.5, 3.5)
+        p.setBrush(QColor(255, 255, 255, 235))
+        p.drawPath(cloud)
         p.setOpacity(night)
         sky = QLinearGradient(0, 0, W, H)
         sky.setColorAt(0, QColor("#141845"))
@@ -981,7 +988,9 @@ class Toggle(QWidget):
         r = QRectF(0.5, 0.5, W - 1, H - 1)
         p.setOpacity(1.0 if self.isEnabled() else 0.45)
         p.setPen(QPen(qc(c["border"]), 1))
-        p.setBrush(qc(c["press"]))
+        track = qc(c["press"])
+        track.setAlpha(max(track.alpha(), 46))            # aus: Schiene auch auf weissen Karten sichtbar
+        p.setBrush(track)
         p.drawRoundedRect(r, H / 2, H / 2)
         if self.pos > 0.01:
             g = QLinearGradient(0, 0, W, 0)
@@ -993,6 +1002,8 @@ class Toggle(QWidget):
         d = H - 6
         x = 3 + self.pos * (W - 6 - d)
         p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 40))                    # leichter Schatten unter dem Knopf
+        p.drawEllipse(QRectF(x, 3.8, d, d))
         p.setBrush(QColor(255, 255, 255))
         p.drawEllipse(QRectF(x, 3, d, d))
         if self.hasFocus():
@@ -1925,7 +1936,10 @@ class Tile(QFrame):
 
 
 class NiceCombo(QComboBox):
-    """Aufklappliste, die nie schmaler ist als ihr laengster Eintrag (Qt nimmt sonst nur die Breite des Kastens)."""
+    """Aufklappliste, die so breit wie ihr laengster Eintrag und so hoch wie ihr Inhalt ist.
+
+    Qt rechnet die Hoehe ohne die Abstaende aus dem Stylesheet: Die Liste war dadurch scrollbar und unten blieb
+    eine leere Zeile."""
 
     def showPopup(self):
         view = self.view()
@@ -1935,7 +1949,29 @@ class NiceCombo(QComboBox):
         widest = max((fm.horizontalAdvance(self.itemText(i)) for i in range(self.count())), default=0)
         # 2 x 12 Innenabstand Eintrag, 2 x 5 Innenabstand Liste, Rahmen, Reserve fuer Fettschrift/Scrollleiste
         view.setMinimumWidth(max(self.width(), widest + icon + 24 + 10 + 2 + 28))
+        fits = self.count() <= self.maxVisibleItems()
+        view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff if fits
+                                        else Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         super().showPopup()
+        if fits:
+            self._fit_popup()
+            QTimer.singleShot(0, self._fit_popup)      # nochmal, falls Qt die Groesse nach dem Zeigen setzt
+
+    def _fit_popup(self):
+        view = self.view()
+        popup = view.window()
+        if not popup.isVisible():
+            return
+        rows = sum(max(view.sizeHintForRow(i), view.visualRect(self.model().index(i, 0)).height())
+                   for i in range(self.count()))
+        extra = rows - view.viewport().height()       # so viel fehlt (oder ist zu viel) fuer alle Zeilen
+        if extra:
+            top = popup.y()
+            above = top + popup.height() <= self.mapToGlobal(self.rect().topLeft()).y() + 1
+            popup.resize(popup.width(), popup.height() + extra)
+            if above:                                  # Liste steht ueber dem Kasten: nach oben wachsen
+                popup.move(popup.x(), top - extra)
+        view.scrollToTop()
 
 
 def nice_combo(cb):
@@ -2017,13 +2053,20 @@ def page(title, subtitle=None):
     inner = QWidget()
     inner.setObjectName("page")
     lay = QVBoxLayout(inner)
-    lay.setContentsMargins(28, 14, 28, 24)
+    lay.setContentsMargins(28, 14, 18, 24)            # rechts 10 weniger: dort steht immer die Bildlaufleiste
     lay.setSpacing(16)
     if subtitle:
         lay.addWidget(muted(subtitle))
     area = QScrollArea()
     area.setWidgetResizable(True)
     area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    # Die senkrechte Leiste ist immer da und nur ohne Inhalt zum Scrollen unsichtbar. Nur bei Bedarf eingeblendet
+    # macht sie die Seite schmaler, Texte brechen um, und an der Grenze schaltet sie dauernd an und aus.
+    area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+    bar = area.verticalScrollBar()
+    bar.setEnabled(False)
+    bar.rangeChanged.connect(lambda low, high: bar.setEnabled(high > low))
     area.viewport().setAutoFillBackground(False)
     area.setWidget(inner)
     area.setProperty("page_title", title)              # zeigt die Kopfzeile
@@ -2709,10 +2752,14 @@ class Window(QWidget):
         self.sock.disconnected.connect(self.sock_closed)
         self.setup_proc = None
         self.toggles = []
-        system_dark = QApplication.instance().palette().color(QPalette.ColorRole.Window).lightness() < 128
-        self.theme = str(self.settings.value("theme", "dark" if system_dark else "light"))
-        if self.theme not in THEMES:
-            self.theme = "dark"
+        # Farbschema: "system" folgt der Einstellung des Desktops, "light"/"dark" sind fest gewaehlt
+        self.theme_mode = str(self.settings.value("theme_mode", self.settings.value("theme", "system")))
+        if self.theme_mode not in ("system", "light", "dark"):
+            self.theme_mode = "system"
+        self.theme = self.system_theme() if self.theme_mode == "system" else self.theme_mode
+        hints = QApplication.styleHints()
+        if hasattr(hints, "colorSchemeChanged"):        # ab Qt 6.5
+            hints.colorSchemeChanged.connect(self.system_scheme_changed)
         self.collapsed = str(self.settings.value("sidebar_collapsed", "false")) == "true"
         self.style_name = str(self.settings.value("style", "adwaita"))
         if self.style_name not in STYLES:
@@ -2780,6 +2827,7 @@ class Window(QWidget):
                 separator()
             for key, kind, text in group:
                 side.addWidget(nav_button(key, kind, text))
+        side.addSpacing(14)                            # Abstand bleibt, auch wenn das Fenster ganz niedrig ist
         side.addStretch(1)
         self.theme_row = QHBoxLayout()
         self.theme_row.setSpacing(12)
@@ -2912,7 +2960,6 @@ class Window(QWidget):
         self.update_path_note()
         self.refresh_setup()
         self.sock_try()
-        self.setMinimumSize(1000, 640)
         self.resize(1320, 880)
 
     # ------------------------------------------------------------ Seiten
@@ -3444,15 +3491,21 @@ class Window(QWidget):
         self.glow_combo.setCurrentIndex(max(0, next((i for i in range(self.glow_combo.count())
                                                      if self.glow_combo.itemData(i) == saved), 0)))
         self.glow_combo.currentIndexChanged.connect(self.glow_changed)
-        for i, (text, widget) in enumerate((("Stil", self.style_combo), ("Akzentfarbe", self.accent_combo),
-                                            ("Gedrückte Tasten", self.glow_combo))):
+        self.scheme_combo = nice_combo(NiceCombo())
+        for key, text in (("system", "Wie das System"), ("light", "Hell"), ("dark", "Dunkel")):
+            self.scheme_combo.addItem(T(text), key)
+        self.scheme_combo.setCurrentIndex(max(0, self.scheme_combo.findData(self.theme_mode)))
+        self.scheme_combo.currentIndexChanged.connect(lambda _i: self.set_theme_mode(self.scheme_combo.currentData()))
+        for i, (text, widget) in enumerate((("Farbschema", self.scheme_combo), ("Stil", self.style_combo),
+                                            ("Akzentfarbe", self.accent_combo), ("Gedrückte Tasten", self.glow_combo))):
             grid.addWidget(QLabel(T(text)), i, 0)
             grid.addWidget(widget, i, 1)
         grid.setColumnMinimumWidth(0, 170)
         grid.setColumnStretch(2, 1)
         lay.addLayout(grid)
-        lay.addWidget(muted(T("Hell oder dunkel schaltest du unten in der Seitenleiste um. Die Akzentfarbe gilt im "
-                              "Stil Schlicht. Gedrückte Tasten leuchten in der Live-Ansicht in dieser Farbe.")))
+        lay.addWidget(muted(T("Der Schalter unten in der Seitenleiste wechselt direkt zwischen hell und dunkel. Die "
+                              "Akzentfarbe gilt im Stil Schlicht. Gedrückte Tasten leuchten in der Live-Ansicht in "
+                              "dieser Farbe.")))
         root.addWidget(frame)
         frame, lay = card(T("App"), "controller")
         line = QHBoxLayout()
@@ -3568,10 +3621,40 @@ class Window(QWidget):
             widget.set_colors(c)
         self.update()
 
-    def set_theme_dark(self, on):
-        self.theme = "dark" if on else "light"
-        self.settings.setValue("theme", self.theme)
+    @staticmethod
+    def system_theme():
+        """Hell oder dunkel laut Desktop. Qt 6.5+ kennt das Farbschema, sonst entscheidet die Fensterfarbe."""
+        scheme = getattr(QApplication.styleHints(), "colorScheme", None)
+        names = getattr(Qt, "ColorScheme", None)
+        if scheme and names:
+            value = scheme()
+            if value == names.Dark:
+                return "dark"
+            if value == names.Light:
+                return "light"
+        return "dark" if QApplication.palette().color(QPalette.ColorRole.Window).lightness() < 128 else "light"
+
+    def system_scheme_changed(self, *_):
+        if self.theme_mode == "system":
+            self.show_theme(self.system_theme())
+
+    def show_theme(self, theme):
+        self.theme = theme
+        self.theme_switch.set_on(theme == "dark")
         self.apply_theme()
+
+    def set_theme_dark(self, on):
+        """Schalter in der Seitenleiste: legt hell oder dunkel fest."""
+        self.set_theme_mode("dark" if on else "light")
+
+    def set_theme_mode(self, mode):
+        self.theme_mode = mode
+        self.settings.setValue("theme_mode", mode)
+        if hasattr(self, "scheme_combo"):
+            self.scheme_combo.blockSignals(True)
+            self.scheme_combo.setCurrentIndex(max(0, self.scheme_combo.findData(mode)))
+            self.scheme_combo.blockSignals(False)
+        self.show_theme(self.system_theme() if mode == "system" else mode)
 
     def apply_sidebar(self):
         """Eingeklappt bleiben alle Symbole an derselben Stelle wie ausgeklappt: gleicher Knopf-Stil, nur ohne
@@ -3590,6 +3673,22 @@ class Window(QWidget):
         self.collapsed = not self.collapsed
         self.settings.setValue("sidebar_collapsed", "true" if self.collapsed else "false")
         self.apply_sidebar()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(0, self.fit_width)
+
+    def fit_width(self):
+        """Der Seitenbereich bekommt eine Mindestbreite, in die jede Seite ganz passt, denn waagrecht wird nicht
+        gescrollt. Mit ausgeklappter Seitenleiste ist das Fenster mindestens 1000 breit, die Mindesthoehe gibt die
+        Seitenleiste vor. Qt meldet beides aus dem Layout an den Fenstermanager, auch nach dem Ein- und Ausklappen.
+        Erst nach dem Anzeigen gesetzt, weil die Seiten dann ihre echte Breite kennen."""
+        area = self.stack.currentWidget()
+        widest = max(self.stack.widget(i).widget().minimumSizeHint().width() for i in range(self.stack.count()))
+        bar = area.width() - area.viewport().width()
+        around = self.width() - self.stack.width() + SIDE_EXPANDED - self.sidebar.width()
+        room = self.screen().availableGeometry().width() - around
+        self.stack.setMinimumWidth(min(room, max(widest + bar, 1000 - around)))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
