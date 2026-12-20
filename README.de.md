@@ -1,0 +1,149 @@
+# KP70 Bridge
+
+[English](README.md) · **Deutsch**
+
+![Lizenz: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)
+![Plattform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)
+![Status: Test](https://img.shields.io/badge/status-testing-orange)
+
+Den **Beitong KP70B** unter Linux als **DualSense** nutzen, mit adaptiven Triggern, Vibration und
+Audio-Haptik, dazu eine Oberfläche mit Live-Ansicht, Tests und Profilen pro Spiel.
+
+Spiele schicken Effekte für adaptive Trigger nur an einen DualSense. KP70 Bridge gibt den KP70B
+gegenüber Spielen als DualSense aus und übersetzt jeden Effekt in die eigenen Befehle des KP70B.
+
+> [!WARNING]
+> **Frühe Testversion.** Bisher nur mit einem KP70B über den **Funk-Dongle** unter **CachyOS (KDE
+> Plasma, Wayland)** getestet. USB-Kabel, Bluetooth und andere Distributionen sind ungetestet.
+> Bitte melden, was geht und was nicht, siehe [Rückmeldung](#rückmeldung).
+
+## So funktioniert es
+
+```mermaid
+flowchart LR
+    pad[KP70B] -->|Tasten, Sticks| bridge[KP70 Bridge]
+    bridge -->|Eingaben| ds[Virtueller DualSense]
+    ds --> game[Spiel / Steam]
+    game -->|Trigger, Vibration| ds
+    ds -->|Ausgabe-Reports| bridge
+    game -->|Haptik als Ton| sink[Virtuelles Audiogerät]
+    sink --> bridge
+    bridge -->|Trigger- und Motorbefehle| pad
+```
+
+- Die Bridge liest den KP70B über den Linux-Treiber `xpad` und legt über den Kernel einen
+  virtuellen DualSense an (`uhid`, `hid-playstation`). Das echte Xbox-Eingabegerät wird vor Spielen
+  versteckt, damit kein Spiel zwei Controller sieht.
+- Trigger-Effekte und Vibration, die ein Spiel an den DualSense schickt, werden zu Befehlen für den
+  KP70B. Der Profilspeicher des Controllers wird dabei nicht beschrieben.
+- Spiele, die Haptik als Tonspur schicken (zum Beispiel Final Fantasy XVI), spielen sie auf einem
+  virtuellen PipeWire-Gerät ab. Die Bridge macht aus dem Pegel Stöße der Griff-Motoren.
+
+## Funktionen
+
+| Funktion | Was sie macht |
+|---|---|
+| **Adaptive Trigger** | Druckpunkt, Vibration, Dämpfung, Stärke einstellbar |
+| **Vibration und Audio-Haptik** | Griff-Motoren aus der Vibration des Spiels und aus Haptik-Ton |
+| **Trigger-Modi im Controller** | Gespeicherte Trigger-Modi auslesen und neue speichern, vorher wird gesichert |
+| **Profile pro Spiel** | Erkennt das laufende Spiel (die `.exe`) und schaltet die Einstellungen automatisch um |
+| **Live-Ansicht** | 2D und 3D, von vorn, hinten und von den Seiten, jede Eingabe sofort |
+| **Tests** | Trigger, Vibration, Sticks (Drift, Rauschen, Rundheit), alle Tasten inklusive M1 bis M6, PROFILE und AI |
+| **Autostart** | Hält den Controller im XInput-Modus und startet die Bridge, sobald er auftaucht, jederzeit entfernbar |
+| **Oberfläche** | Hell und dunkel, zwei Designs, Deutsch und Englisch |
+
+## Voraussetzungen
+
+- Linux mit systemd, udev und polkit
+- Python 3.10 oder neuer
+- PySide6 (Qt 6) mit QtSvg
+- PipeWire mit `pipewire-pulse` (`pactl`, `parec`), nur für die Audio-Haptik
+- Kernel-Module `xpad`, `uhid` und `hid_playstation` (in gängigen Kerneln enthalten)
+
+| Distribution | PySide6 installieren |
+|---|---|
+| Arch, CachyOS, Manjaro | `sudo pacman -S pyside6` |
+| Fedora | `sudo dnf install python3-pyside6` |
+| sonst | `pip install --user PySide6` |
+
+## Schnellstart
+
+```
+git clone https://github.com/RepoAltruist/kp70-bridge.git
+cd kp70-bridge
+python3 kp70_gui.py
+```
+
+1. Die App als **normaler Nutzer** starten, nicht mit sudo.
+2. Unter *Übersicht → Automatisch starten* **XInput-Modus halten** einschalten. Der KP70B muss für
+   alles Weitere im XInput-Modus sein.
+3. Oben auf **Start** klicken. Die Bridge braucht Root-Rechte, deshalb fragt das System einmal nach
+   dem Passwort (pkexec).
+
+Schließt man das Fenster, beendet sich die Bridge und räumt auf: Trigger aus, virtueller DualSense
+und Audiogerät entfernt.
+
+## Autostart
+
+Unter *Übersicht → Automatisch starten*:
+
+- **XInput-Modus halten:** Eine udev-Regel stellt dem Controller beim Anstecken dieselbe Abfrage, die
+  auch Windows stellt. Danach bleibt er im XInput-Modus. Dafür läuft kein Dienst.
+- **Als DualSense starten:** Die Bridge läuft als systemd-Dienst und startet, sobald der Controller
+  auftaucht, auch ohne die App.
+
+Bevor etwas angelegt wird, zeigt ein Fenster jede Datei. Ohne App geht es auch so:
+
+```
+python3 kp70_setup.py status
+sudo python3 kp70_setup.py install xinput
+sudo python3 kp70_setup.py install bridge
+sudo python3 kp70_setup.py uninstall all     # entfernt alles wieder
+```
+
+## Bekannte Grenzen
+
+- Bei Spielen mit Audio-Haptik muss Steam **nach** der Bridge starten, also nach dem Einschalten
+  des Controllers.
+- Bei laufender Bridge sind M1 bis M6 nicht von A, B, X, Y, L3 und R3 zu unterscheiden. Für den
+  vollständigen Tastentest die Bridge stoppen.
+- Noch nicht umgesetzt: RGB-Beleuchtung, Akkustand, Stick-Totzonen und Tastenbelegung am
+  Controller. Die Befehle dafür sind noch nicht entschlüsselt.
+
+## Fehlersuche
+
+- In der App: Seite **Fehlersuche**
+- Bridge als Dienst: `journalctl -u kp70-bridge -n 50`
+- XInput-Regel: `journalctl -t kp70-msos -n 10`
+
+## Rückmeldung
+
+Rückmeldungen gerne unter [Issues](../../issues), am besten mit:
+
+- Distribution und Desktop
+- Verbindung: Dongle, Kabel oder Bluetooth
+- getestete Spiele und was funktioniert hat
+- dem Text von der Seite **Fehlersuche**
+
+## Aufbau
+
+| Datei | Zweck |
+|---|---|
+| `kp70_gui.py` | Oberfläche |
+| `kp70_bridge.py` | Bridge: KP70B ↔ virtueller DualSense |
+| `kp70_setup.py` | Autostart einrichten und entfernen |
+| `kp70_pad_view.py` | Controller-Grafiken der Live-Ansicht |
+| `kp70_buttons.py` | Diagnose: zeigt, welche Signale eine Taste sendet |
+| `assets/` | Controller-Grafiken (SVG) |
+
+Die App speichert ihre Einstellungen in `~/.config/kp70/`, auf Wunsch dazu einen Menü-Eintrag in
+`~/.local/share/applications/`.
+
+## Rechtliches
+
+Inoffizielles Projekt, nicht verbunden mit Beitong oder Sony. „DualSense“ und „PlayStation“ sind
+Marken von Sony Interactive Entertainment. Das Protokoll des KP70B wurde für die Interoperabilität
+selbst mitgelesen. Das Projekt enthält keine Firmware und keinen Code von Beitong.
+
+Lizenz: [GPL-3.0 oder neuer](LICENSE)
