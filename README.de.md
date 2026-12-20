@@ -21,15 +21,17 @@ gegenüber Spielen als DualSense aus und übersetzt jeden Effekt in die eigenen 
 ## So funktioniert es
 
 ```mermaid
-flowchart LR
-    pad[KP70B] -->|Tasten, Sticks| bridge[KP70 Bridge]
-    bridge -->|Eingaben| ds[Virtueller DualSense]
-    ds --> game[Spiel / Steam]
-    game -->|Trigger, Vibration| ds
-    ds -->|Ausgabe-Reports| bridge
-    game -->|Haptik als Ton| sink[Virtuelles Audiogerät]
+flowchart TD
+    game[Spiel / Steam]
+    ds[Virtueller DualSense]
+    sink[Virtuelles Audiogerät]
+    bridge[KP70 Bridge]
+    pad[KP70B]
+    game <-->|"Eingaben, Trigger-Effekte, Vibration"| ds
+    game -->|Haptik als Ton| sink
+    ds <--> bridge
     sink --> bridge
-    bridge -->|Trigger- und Motorbefehle| pad
+    bridge <-->|"Eingaben, Trigger- und Motorbefehle"| pad
 ```
 
 - Die Bridge liest den KP70B über den Linux-Treiber `xpad` und legt über den Kernel einen
