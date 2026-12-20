@@ -101,6 +101,9 @@ EN = {
     "Griff-Motoren und Audio-Haptik.": "Grip motors and audio haptics.",
     "Gerade": "Right now",
     # Mein Controller
+    "Abfragerate": "Polling rate",
+    "Rücktasten M1 bis M6 erkennen": "Detect back buttons M1 to M6",
+    "Totzonen (Sticks, Trigger)": "Dead zones (sticks, triggers)",
     "Was Linux über den gewählten Controller weiß.": "What Linux knows about the selected controller.",
     "Geräteinformationen": "Device information", "Name": "Name", "Hersteller": "Manufacturer",
     "Verbindung": "Connection", "VID:PID": "VID:PID", "Firmware-Version (USB)": "Firmware version (USB)",
@@ -347,6 +350,15 @@ EN = {
     "nur ohne laufende Bridge": "only while the bridge is stopped",
     "Fehlgeschlagen: {error}": "Failed: {error}",
     # Autostart
+    "Der Controller startet immer im richtigen Modus.": "The controller always starts in the right mode.",
+    "Die Bridge startet von selbst, sobald der Controller da ist, auch ohne diese App.":
+        "The bridge starts by itself as soon as the controller appears, even without this app.",
+    "Spiele sehen dann immer einen DualSense. Die App verbindet sich mit der laufenden Bridge; Start und Stopp oben "
+    "gehen ohne Passwort. Bei Spielen mit Audio-Haptik muss Steam nach der Bridge starten, also nach dem "
+    "Einschalten des Controllers.":
+        "Games then always see a DualSense. The app connects to the running bridge; Start and Stop at the top work "
+        "without a password. For games with audio haptics, Steam has to start after the bridge, that is after the "
+        "controller is switched on.",
     "Automatisch starten": "Start automatically", "XInput-Modus halten": "Keep XInput mode",
     "Als DualSense starten": "Start as DualSense",
     "Der KP70B bleibt beim Einschalten im XInput-Modus und springt nicht mehr in einen anderen Modus. Es läuft "
