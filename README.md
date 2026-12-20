@@ -21,15 +21,17 @@ one and translates every effect into the KP70B's own commands.
 ## How it works
 
 ```mermaid
-flowchart LR
-    pad[KP70B] -->|buttons, sticks| bridge[KP70 Bridge]
-    bridge -->|inputs| ds[Virtual DualSense]
-    ds --> game[Game / Steam]
-    game -->|triggers, rumble| ds
-    ds -->|output reports| bridge
-    game -->|haptics as audio| sink[Virtual audio device]
+flowchart TD
+    game[Game / Steam]
+    ds[Virtual DualSense]
+    sink[Virtual audio device]
+    bridge[KP70 Bridge]
+    pad[KP70B]
+    game <-->|"inputs, trigger effects, rumble"| ds
+    game -->|haptics as audio| sink
+    ds <--> bridge
     sink --> bridge
-    bridge -->|trigger and motor commands| pad
+    bridge <-->|"inputs, trigger and motor commands"| pad
 ```
 
 - The bridge reads the KP70B through the Linux driver `xpad` and creates a virtual DualSense
