@@ -14,8 +14,8 @@ Spiele schicken Effekte für adaptive Trigger nur an einen DualSense. KP70 Bridg
 gegenüber Spielen als DualSense aus und übersetzt jeden Effekt in die eigenen Befehle des KP70B.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
-  <img alt="KP70 Bridge: Übersicht mit Live-Ansicht" src="docs/home-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/home-de-dark.png">
+  <img alt="KP70 Bridge: Übersicht mit Live-Ansicht" src="docs/home-de-light.png">
 </picture>
 
 > [!WARNING]
