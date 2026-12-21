@@ -13,6 +13,7 @@ Vorschau ohne Controller:
     python3 kp70_pad_view.py front    # 2D
     python3 kp70_pad_view.py back     # Rueckseite
 """
+import functools
 import math
 import re
 import sys
@@ -65,6 +66,18 @@ GLOW_MARGIN = 40    # so weit darf der Schein ueber die Zeichenflaeche hinausrag
 
 # Farben im SVG, die beim Druecken durch die Leuchtfarbe ersetzt werden
 FACE_COLOR = "#3c3c3c"     # Oberseite von Tasten, LB/RB und Stick-Kappen
+
+
+def _circle(start, stop, step, offset=0.0):
+    """(cos, sin) fuer die Winkel start, start + step ... in Grad. Die Sticks werden bei jeder Bewegung neu
+    gezeichnet, die Winkel sind aber immer dieselben, darum stehen sie einmal in Tabellen."""
+    return tuple((math.cos(math.radians(d + offset)), math.sin(math.radians(d + offset)))
+                 for d in range(start, stop, step))
+
+
+EVERY_4 = _circle(0, 360, 4, 0.5)
+EVERY_6 = _circle(0, 360, 6)
+RIB_PROFILE = _circle(-75, 76, 15)
 TRIGGER_COLOR = "#242424"  # LT/RT (nur Ansicht von vorne)
 FACET_COLOR = "#2a2a2b"    # obere Flaeche von LB/RB in 2D, leuchtet etwas dunkler, damit die Kante bleibt
 
@@ -139,6 +152,26 @@ def _hull(points):
     return half(points)[:-1] + half(points[::-1])[:-1]
 
 
+@functools.cache
+def _rod_arc(share):
+    """(cos, sin) fuer den sichtbaren Bogen eines Stabs, share wie in _paint_rod"""
+    first = math.degrees(math.acos(share))
+    return tuple((math.cos(a), math.sin(a))
+                 for a in (math.radians(first + (180 - 2 * first) * step / 16) for step in range(17)))
+
+
+@functools.cache
+def _cap_edge(flat, bulge, thickness):
+    """Profil des 3D-Kappenrands: Scheiben (Radius, Hoehe, Grau) und Riffel (cos, sin, Radius, Hoehe).
+    Die Hoehe wird beim Zeichnen noch mit dem Sinus der Neigung multipliziert."""
+    def ring(degree):   # von der Unterkante (-90) ueber den Aussenrand (0) zur Oberseite (90)
+        a = math.radians(degree)
+        return flat + bulge * math.cos(a), thickness / 2 * (math.sin(a) - 1)
+    slices = tuple((*ring(d), max(16, round(24 + 24 * math.cos(math.radians(d - 35))))) for d in range(-90, 91, 12))
+    profile = tuple((math.cos(math.radians(d)), math.sin(math.radians(d)), *ring(d)) for d in range(84, -91, -12))
+    return slices, profile
+
+
 class _Axis:
     """Gekippte Scheibe in der Seitenansicht. Bildschirm: x vom Gehaeuse weg, y nach unten, z zum Betrachter.
 
@@ -157,8 +190,10 @@ class _Axis:
 
     def at(self, down, near, out):
         """Punkt der Scheibe -> (x, y, z)"""
-        return tuple(o + down * v + near * w + out * n
-                     for o, v, w, n in zip((*self.o, 0.0), self.v, self.w, self.n))
+        (ox, oy), (vx, vy, vz), (wx, wy, wz), (nx, ny, nz) = self.o, self.v, self.w, self.n
+        return (ox + down * vx + near * wx + out * nx,
+                oy + down * vy + near * wy + out * ny,
+                0.0 + down * vz + near * wz + out * nz)
 
 
 class SideArt(_Art):
@@ -303,10 +338,9 @@ class SideArt(_Art):
 
         def arc(height, share):
             center = axis.at(0, 0, height)
-            first = math.degrees(math.acos(share))
-            for step in range(17):
-                a = math.radians(first + (180 - 2 * first) * step / 16)
-                yield tuple(center[i] + radius * (math.cos(a) * across[i] + math.sin(a) * front[i]) for i in (0, 1))
+            for c, s in _rod_arc(share):
+                yield (center[0] + radius * (c * across[0] + s * front[0]),
+                       center[1] + radius * (c * across[1] + s * front[1]))
         for share, fill in zip((1.0, 0.72, 0.36), fills):
             self._polygon(painter, [*arc(end, share), *reversed(list(arc(start, share)))],
                           fill, line if share == 1 else fill, 2 if share == 1 else 0.5)
@@ -314,29 +348,26 @@ class SideArt(_Art):
     def _paint_cap(self, painter, axis, flat, bulge, half, lit):
         """Runde Kappe mit gewoelbtem, geriffeltem Rand aus beliebiger Richtung"""
         n, outline = axis.n, []
-        for degree in range(0, 360, 4):                    # aeusserster Punkt des Koerpers je Richtung
-            d = (math.cos(math.radians(degree + 0.5)), math.sin(math.radians(degree + 0.5)), 0.0)
-            along = sum(a * b for a, b in zip(d, n))
-            flatwise = [a - along * b for a, b in zip(d, n)]
-            size = math.sqrt(sum(a * a for a in flatwise)) or 1e-9
+        nx, ny, nz = n
+        for dx, dy in EVERY_4:                             # aeusserster Punkt des Koerpers je Richtung
+            along = sum((dx * nx, dy * ny, 0.0 * nz))
+            fx, fy, fz = dx - along * nx, dy - along * ny, 0.0 - along * nz
+            size = math.sqrt(sum((fx * fx, fy * fy, fz * fz))) or 1e-9
             reach = math.sqrt((bulge * size) ** 2 + (half * along) ** 2)
-            p = [flat * a / size + (bulge * bulge * a + half * half * along * b) / reach
-                 for a, b in zip(flatwise, n)]
-            outline.append((axis.o[0] + p[0], axis.o[1] + p[1]))
+            outline.append((axis.o[0] + (flat * fx / size + (bulge * bulge * fx + half * half * along * nx) / reach),
+                            axis.o[1] + (flat * fy / size + (bulge * bulge * fy + half * half * along * ny) / reach)))
         body = lit.darker(125).name() if lit else "#333333"
         self._polygon(painter, outline, body)
         ribs = QPainterPath()
-        for azimuth in range(0, 360, 6):
-            c, s = math.cos(math.radians(azimuth)), math.sin(math.radians(azimuth))
+        for c, s in EVERY_6:
             drawing = False
-            for degree in range(-75, 76, 15):
-                a = math.radians(degree)
-                facing = ((c * axis.v[2] + s * axis.w[2]) * math.cos(a) / bulge + n[2] * math.sin(a) / half)
+            for cos_a, sin_a in RIB_PROFILE:
+                facing = ((c * axis.v[2] + s * axis.w[2]) * cos_a / bulge + n[2] * sin_a / half)
                 if facing <= 0:
                     drawing = False
                     continue
-                r = flat + bulge * math.cos(a)
-                p = axis.at(r * c, r * s, half * math.sin(a))
+                r = flat + bulge * cos_a
+                p = axis.at(r * c, r * s, half * sin_a)
                 if drawing:
                     ribs.lineTo(QPointF(p[0], p[1]))
                 else:
@@ -350,8 +381,7 @@ class SideArt(_Art):
             front = n[2] > 0
             r, height = (flat - 5, half) if front else (flat, -half)
             fill = (lit.name() if lit else FACE_COLOR) if front else "#262626"
-            self._polygon(painter, [axis.at(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), height)
-                                    for a in range(0, 360, 6)], fill)
+            self._polygon(painter, [axis.at(r * c, r * s, height) for c, s in EVERY_6], fill)
 
     def _paint_dpad(self, painter, buttons, color):
         """Stamm und Scheibe mit vier Pfeiltasten, kippen als Einheit um einen Punkt im Gehaeuse"""
@@ -363,8 +393,7 @@ class SideArt(_Art):
         depth, radius, face = self.DPAD_DEPTH, 101, self.DPAD_DEPTH + self.DPAD_DISC
 
         def circle(height):
-            return [axis.at(radius * math.cos(math.radians(a)), radius * math.sin(math.radians(a)), height)
-                    for a in range(0, 360, 6)]
+            return [axis.at(radius * c, radius * s, height) for c, s in EVERY_6]
         shape = ((-32, -44), (-32, -92), (-18, -98), (18, -98), (32, -92), (32, -44), (20, -33), (-20, -33))
         keys = []
         for name, (dx, dy) in DPAD.items():
@@ -596,33 +625,26 @@ class PadArt(_Art):
     def _paint_cap_edge(self, painter, oval, ux, uy, sine):
         """Rund gewoelbter, geriffelter Rand der Kappe. Je staerker sie gekippt ist, desto mehr sieht man
         von der Seite, die zu uns zeigt. (ux, uy) ist die Richtung der Neigung, sine ihr Sinus."""
-        flat, bulge, thickness = self._view["edge"]
+        slices, profile = _cap_edge(*self._view["edge"])
         cosine = math.sqrt(1 - sine * sine)
 
-        def ring(degree):   # Profil von der Unterkante (-90) ueber den Aussenrand (0) zur Oberseite (90)
-            a = math.radians(degree)
-            height = thickness / 2 * (math.sin(a) - 1)
-            return flat + bulge * math.cos(a), height * sine
-
         painter.setPen(Qt.PenStyle.NoPen)
-        for degree in range(-90, 91, 12):                         # Scheiben von unten nach oben
-            radius, shift = ring(degree)
-            light = 24 + 24 * math.cos(math.radians(degree - 35))
+        for radius, height, grey in slices:                       # Scheiben von unten nach oben
+            shift = height * sine
             painter.save()
             painter.translate(QPointF(ux * shift, uy * shift))
             painter.setTransform(oval, True)
-            painter.setBrush(QColor(*(max(16, round(light)),) * 3))
+            painter.setBrush(QColor(grey, grey, grey))
             painter.drawEllipse(QPointF(0, 0), radius, radius)
             painter.restore()
 
         ribs = QPainterPath()
-        profile = [(math.radians(d), *ring(d)) for d in range(84, -91, -12)]
-        for azimuth in range(0, 360, 6):
-            c, s = math.cos(math.radians(azimuth)), math.sin(math.radians(azimuth))
+        for c, s in EVERY_6:
             facing = -(c * ux + s * uy) * sine
             drawing = False
-            for a, radius, shift in profile:
-                if math.cos(a) * facing + math.sin(a) * cosine <= 0:
+            for cos_a, sin_a, radius, height in profile:
+                shift = height * sine
+                if cos_a * facing + sin_a * cosine <= 0:
                     break                                         # ab hier zeigt die Flaeche von uns weg
                 point = oval.map(QPointF(radius * c, radius * s)) + QPointF(ux * shift, uy * shift)
                 if drawing:
@@ -698,6 +720,7 @@ class PadArt(_Art):
         return (x / length, y / length) if length > 1 else (x, y)
 
 
+@functools.lru_cache(maxsize=4096)                    # die Rueckseite fragt immer dieselben Stellen ab
 def _blend(table, x):
     """Wert aus einer Tabelle (x, Wert), glatt durch alle Stuetzstellen"""
     last = len(table) - 1

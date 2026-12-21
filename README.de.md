@@ -19,8 +19,8 @@ gegenüber Spielen als DualSense aus und übersetzt jeden Effekt in die eigenen 
 </picture>
 
 > [!WARNING]
-> **Frühe Testversion.** Bisher nur mit einem KP70B über den **Funk-Dongle** unter **CachyOS (KDE
-> Plasma, Wayland)** getestet. USB-Kabel, Bluetooth und andere Distributionen sind ungetestet.
+> **Frühe Testversion.** Bisher nur mit einem KP70B über den **Funk-Dongle** und das **USB-Kabel**
+> unter **CachyOS (KDE Plasma, Wayland)** getestet. Bluetooth und andere Distributionen sind ungetestet.
 > Bitte melden, was geht und was nicht, siehe [Rückmeldung](#rückmeldung).
 
 ## So funktioniert es
@@ -58,7 +58,7 @@ flowchart TD
 | **Live-Ansicht** | 2D und 3D, von vorn, hinten und von den Seiten, jede Eingabe sofort |
 | **Tests** | Trigger, Vibration, Sticks (Drift, Rauschen, Rundheit), alle Tasten inklusive M1 bis M6, PROFILE und AI |
 | **Autostart** | Hält den Controller im XInput-Modus und startet die Bridge, sobald er auftaucht, jederzeit entfernbar |
-| **Oberfläche** | Hell und dunkel (folgt dem System), zwei Designs, Deutsch und Englisch |
+| **Oberfläche** | Hell und dunkel (folgt dem System), zwei Designs, Deutsch und Englisch, läuft im Systembereich weiter |
 
 ## Voraussetzungen
 
@@ -88,8 +88,10 @@ python3 kp70_gui.py
 3. Oben auf **Start** klicken. Die Bridge braucht Root-Rechte, deshalb fragt das System einmal nach
    dem Passwort (pkexec).
 
-Schließt man das Fenster, beendet sich die Bridge und räumt auf: Trigger aus, virtueller DualSense
-und Audiogerät entfernt.
+Beim ersten Start fragt die App, ob sie ins Anwendungsmenü soll und was beim Schließen des Fensters
+passiert. Standard: Sie läuft im Systembereich weiter, die Bridge also auch, und beim Spielen wird
+nichts gezeichnet. **Beenden** im Menü des Symbols stoppt die Bridge und räumt auf: Trigger aus,
+virtueller DualSense und Audiogerät entfernt. Beides lässt sich unter *Einstellungen → App* ändern.
 
 ## Autostart
 

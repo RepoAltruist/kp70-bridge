@@ -40,11 +40,11 @@ try:
                                 QVariantAnimation, Signal)
     from PySide6.QtGui import (QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath,
                                QPalette, QPen, QPixmap, QRadialGradient)
-    from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                                   QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
-                                   QSizePolicy, QSlider, QStackedWidget, QStyledItemDelegate, QToolButton,
-                                   QVBoxLayout, QWidget)
-    from PySide6.QtNetwork import QLocalSocket
+    from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
+                                   QLabel, QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton,
+                                   QScrollArea, QSizePolicy, QSlider, QStackedWidget, QStyledItemDelegate,
+                                   QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
 except ImportError:
     sys.exit("PySide6 fehlt. Arch/CachyOS: sudo pacman -S pyside6")
 try:                                                   # Ansichten des Controllers, SVG-Dateien in assets
@@ -328,6 +328,25 @@ EN = {
     "Schlicht (GNOME)": "Simple (GNOME)", "Violett": "Violet", "Türkis": "Teal", "Gelb": "Yellow", "Orange": "Orange",
     "Rosa": "Pink", "Lila": "Purple", "Schiefer": "Slate", "Akzentfarbe": "Accent color", "Stil": "Style",
     "Gedrückte Tasten": "Pressed buttons",
+    # Systembereich und erster Start
+    "Beim Schließen im Hintergrund weiterlaufen": "Keep running in the background when closed",
+    "Das Fenster verschwindet, die Bridge läuft weiter. Öffnen und Beenden über das Symbol im Systembereich.":
+        "The window disappears, the bridge keeps running. Open and quit via the icon in the system tray.",
+    "Kein Systembereich gefunden. Die App wird beim Schließen beendet.":
+        "No system tray found. The app quits when closed.",
+    "Läuft im Hintergrund weiter. Öffnen und Beenden über das Symbol im Systembereich.":
+        "Still running in the background. Open and quit via the icon in the system tray.",
+    "Fenster öffnen": "Open window", "Beenden": "Quit", "Fertig": "Done",
+    "Läuft als Dienst. Die App kann geschlossen werden, die Bridge läuft weiter.":
+        "Running as a service. You can close the app, the bridge keeps running.",
+    "Beim Schließen bleibt die App im Systembereich, die Bridge läuft weiter.":
+        "When closed, the app stays in the system tray and the bridge keeps running.",
+    "Die Bridge läuft, solange diese App offen ist.": "The bridge runs as long as this app is open.",
+    "Willkommen bei KP70 Bridge": "Welcome to KP70 Bridge",
+    "Zwei Fragen vorab. Beides lässt sich später unter Einstellungen → App ändern.":
+        "Two quick questions first. You can change both later under Settings → App.",
+    "Die App erscheint mit eigenem Symbol in der Suche und lässt sich an die Leiste anheften.":
+        "The app shows up with its own icon in search and can be pinned to the taskbar.",
     # Kopfzeile, Status, Meldungen
     "Kein Controller gefunden": "No controller found", "keines erkannt": "none detected",
     "Controller einschalten bzw. Kabel oder Dongle anstecken. Die Liste aktualisiert sich von selbst.":
@@ -1129,7 +1148,10 @@ class GamepadView(QWidget):
         self.update()
 
     def set_input(self, inp, grip):
-        shown = (*pad_state(inp), inp.get("lt", 0), inp.get("rt", 0), tuple(grip))
+        sticks, buttons = pad_state(inp)
+        if self.view == "back":                        # von hinten sind die Sticks nicht zu sehen
+            sticks = None
+        shown = (sticks, buttons, inp.get("lt", 0), inp.get("rt", 0), tuple(grip))
         if shown != self.shown:
             self.shown = shown
             self.inp = {k: (list(v) if isinstance(v, list) else v) for k, v in inp.items()}
@@ -1308,6 +1330,7 @@ class ControllerSide(TriggerView):
         super().__init__(label, compact=True)
         self.trigger, self.place = trigger, None        # (oben, Breite, Hoehe) der Zeichnung, sonst selbst
         self.state = pad_state(empty_input())
+        self.trigger_only = False
         self.glow_color = None
         try:
             self.side_art = SideArt(side) if SideArt is not None else None
@@ -1320,11 +1343,14 @@ class ControllerSide(TriggerView):
 
     def set_trigger_only(self, on):
         """2D-Ansicht: nur LT/RT statt der ganzen Seite"""
+        self.trigger_only = on
         if self.side_art:
             self.side_art.set_trigger_only(on)
             self.update()
 
     def set_state(self, state, color):
+        if self.trigger_only:                          # nur LT/RT zu sehen: Sticks bewegen nichts im Bild
+            state = (pad_state(empty_input())[0], state[1])
         if (state, color) != (self.state, self.glow_color):
             self.state, self.glow_color = state, color
             self.update()
@@ -2048,6 +2074,25 @@ def muted(text):
     return lab
 
 
+def switch_line(toggle, title, text, tip=""):
+    """Schalter links, daneben fette Zeile und Erklaerung -> (Layout, Erklaerung)"""
+    line = QHBoxLayout()
+    line.setSpacing(14)
+    line.addWidget(toggle, 0, Qt.AlignmentFlag.AlignTop)
+    col = QVBoxLayout()
+    col.setSpacing(1)
+    head = QLabel(title)
+    head.setObjectName("value")
+    col.addWidget(head)
+    note = muted(text)
+    col.addWidget(note)
+    line.addLayout(col, 1)
+    if tip:
+        toggle.setToolTip(tip)
+        head.setToolTip(tip)
+    return line, note
+
+
 def page(title, subtitle=None):
     """Eine Seite im rechten Bereich: scrollt, wenn das Fenster zu klein ist. -> (Scrollbereich, Layout)"""
     inner = QWidget()
@@ -2719,6 +2764,8 @@ class Window(QWidget):
         self.setObjectName("root")
         self.setWindowTitle("KP70 Bridge")
         self.settings = QSettings("kp70", "bridge-gui")
+        self.tray, self.tray_ok = None, QSystemTrayIcon.isSystemTrayAvailable()
+        self.quitting = False                          # True: Schliessen beendet die App, auch mit Tray
         self.proc = None
         self.helper = None
         self.helper_buf = b""
@@ -2960,7 +3007,10 @@ class Window(QWidget):
         self.update_path_note()
         self.refresh_setup()
         self.sock_try()
+        self.apply_close_mode()
         self.resize(1320, 880)
+        if self.settings.value("first_start", "") != "done":
+            QTimer.singleShot(0, self.first_start)     # erst wenn das Fenster zu sehen ist
 
     # ------------------------------------------------------------ Seiten
     def add_page(self, key, area):
@@ -3034,18 +3084,7 @@ class Window(QWidget):
                  "Spiele sehen dann immer einen DualSense. Die App verbindet sich mit der laufenden Bridge; Start "
                  "und Stopp oben gehen ohne Passwort. Bei Spielen mit Audio-Haptik muss Steam nach der Bridge "
                  "starten, also nach dem Einschalten des Controllers.")):
-            line = QHBoxLayout()
-            line.setSpacing(14)
-            tog.setToolTip(T(tip))
-            line.addWidget(tog, 0, Qt.AlignmentFlag.AlignTop)
-            col = QVBoxLayout()
-            col.setSpacing(1)
-            head = QLabel(T(title))
-            head.setObjectName("value")
-            head.setToolTip(T(tip))
-            col.addWidget(head)
-            col.addWidget(muted(T(text)))
-            line.addLayout(col, 1)
+            line, _ = switch_line(tog, T(title), T(text), T(tip))
             lay.addLayout(line)
         self.setup_note = muted("")
         lay.addWidget(self.setup_note)
@@ -3508,21 +3547,18 @@ class Window(QWidget):
                               "dieser Farbe.")))
         root.addWidget(frame)
         frame, lay = card(T("App"), "controller")
-        line = QHBoxLayout()
-        line.setSpacing(14)
         self.tog_desktop = Toggle()                    # nicht in self.toggles: die sperrt die Einrichtung
         self.tog_desktop.set_on(DESKTOP_FILE.is_file(), animate=False)
         self.tog_desktop.requested.connect(self.desktop_entry)
-        line.addWidget(self.tog_desktop, 0, Qt.AlignmentFlag.AlignTop)
-        col = QVBoxLayout()
-        col.setSpacing(1)
-        head = QLabel(T("Im Anwendungsmenü anzeigen"))
-        head.setObjectName("value")
-        col.addWidget(head)
-        self.desktop_note = muted(T("Legt {path} an. Damit erscheint die App mit eigenem Symbol im Startmenü und in "
-                                    "der Fensterleiste.").format(path="~/.local/share/applications/kp70-bridge.desktop"))
-        col.addWidget(self.desktop_note)
-        line.addLayout(col, 1)
+        line, self.desktop_note = switch_line(
+            self.tog_desktop, T("Im Anwendungsmenü anzeigen"),
+            T("Legt {path} an. Damit erscheint die App mit eigenem Symbol im Startmenü und in der Fensterleiste.")
+            .format(path="~/.local/share/applications/kp70-bridge.desktop"))
+        lay.addLayout(line)
+        self.tog_tray = Toggle()
+        self.tog_tray.requested.connect(self.set_close_to_tray)
+        self.tog_tray.setEnabled(self.tray_ok)
+        line, _ = switch_line(self.tog_tray, T("Beim Schließen im Hintergrund weiterlaufen"), self.tray_text())
         lay.addLayout(line)
         root.addWidget(frame)
         frame, lay = card(f"KP70 Bridge {VERSION}", "about")
@@ -3617,7 +3653,7 @@ class Window(QWidget):
         self.badge.update()
         self.theme_label.setText(T("Dunkles Design") if self.theme == "dark" else T("Helles Design"))
         for widget in (*self.trig_views, *self.toggles, *self.pads, *self.chips.values(), self.button_check,
-                       self.tog_desktop, *self.stick_tests.values()):
+                       self.tog_desktop, self.tog_tray, *self.stick_tests.values()):
             widget.set_colors(c)
         self.update()
 
@@ -3877,6 +3913,100 @@ class Window(QWidget):
             self.desktop_note.setText(T("Fehlgeschlagen: {error}").format(error=e))
         self.tog_desktop.set_on(DESKTOP_FILE.is_file())
 
+    # ------------------------------------------------------------ Systembereich (Tray)
+    def tray_text(self):
+        if not self.tray_ok:
+            return T("Kein Systembereich gefunden. Die App wird beim Schließen beendet.")
+        return T("Das Fenster verschwindet, die Bridge läuft weiter. Öffnen und Beenden über das Symbol im "
+                 "Systembereich.")
+
+    def set_close_to_tray(self, on):
+        self.settings.setValue("on_close", "tray" if on else "quit")
+        self.apply_close_mode()
+
+    def apply_close_mode(self):
+        """Das Symbol im Systembereich gibt es nur, solange Schliessen das Fenster dorthin legt."""
+        on = self.tray_ok and self.settings.value("on_close", "tray") == "tray"
+        self.tog_tray.set_on(on, animate=self.isVisible())
+        if on and self.tray is None:
+            self.make_tray()
+        if self.tray is not None:
+            self.tray.setVisible(on)
+        self.update_buttons()
+
+    def make_tray(self):
+        self.tray = QSystemTrayIcon(app_icon(), self)
+        self.tray.setToolTip("KP70 Bridge")
+        menu = QMenu(self)
+        menu.addAction(T("Fenster öffnen")).triggered.connect(self.show_from_tray)
+        self.tray_run = menu.addAction(T("Stopp") if self.running else T("Start"))
+        self.tray_run.triggered.connect(self.toggle)
+        self.tray_run.setEnabled(self.start_btn.isEnabled())
+        menu.addSeparator()
+        menu.addAction(T("Beenden")).triggered.connect(self.quit_app)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self.tray_clicked)
+
+    def tray_clicked(self, reason):
+        if reason != QSystemTrayIcon.ActivationReason.Trigger:
+            return
+        if self.isActiveWindow():                      # vorne: verstecken, sonst nach vorne holen
+            self.hide()
+        else:
+            self.show_from_tray()
+
+    def show_from_tray(self):
+        self.showNormal() if self.isMinimized() else self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def quit_app(self):
+        """Wirklich beenden, auch wenn das Fenster gerade im Systembereich liegt"""
+        self.quitting = True
+        self.shutdown()
+        QApplication.quit()
+
+    def running_hint(self):
+        if self.proc is None:
+            return T("Läuft als Dienst. Die App kann geschlossen werden, die Bridge läuft weiter.")
+        if self.tray is not None and self.tray.isVisible():
+            return T("Beim Schließen bleibt die App im Systembereich, die Bridge läuft weiter.")
+        return T("Die Bridge läuft, solange diese App offen ist.")
+
+    def first_start(self):
+        """Beim ersten Start: Eintrag im Anwendungsmenue? Was passiert beim Schliessen?"""
+        box = QDialog(self)
+        box.setWindowTitle("KP70 Bridge")
+        box.setMinimumWidth(480)
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(24, 22, 24, 20)
+        lay.setSpacing(16)
+        head = QLabel(T("Willkommen bei KP70 Bridge"))
+        head.setObjectName("value")
+        lay.addWidget(head)
+        lay.addWidget(muted(T("Zwei Fragen vorab. Beides lässt sich später unter Einstellungen → App ändern.")))
+        menu_tog, tray_tog = Toggle(), Toggle()
+        for tog, on, title, text in (
+                (menu_tog, True, T("Im Anwendungsmenü anzeigen"),
+                 T("Die App erscheint mit eigenem Symbol in der Suche und lässt sich an die Leiste anheften.")),
+                (tray_tog, self.tray_ok, T("Beim Schließen im Hintergrund weiterlaufen"), self.tray_text())):
+            tog.set_colors(self.colors())
+            tog.set_on(on, animate=False)
+            tog.requested.connect(tog.set_on)
+            line, _ = switch_line(tog, title, text)
+            lay.addLayout(line)
+        tray_tog.setEnabled(self.tray_ok)
+        done = QPushButton(T("Fertig"))
+        done.setObjectName("start")
+        done.setFixedHeight(38)
+        done.clicked.connect(box.accept)
+        lay.addWidget(done, 0, Qt.AlignmentFlag.AlignRight)
+        box.exec()                                     # auch Schliessen ueber das Fenster-X uebernimmt die Schalter
+        self.settings.setValue("first_start", "done")
+        if menu_tog.on != DESKTOP_FILE.is_file():
+            self.desktop_entry(menu_tog.on)
+        self.set_close_to_tray(tray_tog.on)
+
     def glow_changed(self, _i=None):
         val = self.glow_combo.currentData() or ""
         self.settings.setValue("glow_color", val)
@@ -3892,10 +4022,12 @@ class Window(QWidget):
             return
         LANG = lang
         geo, maxed = self.geometry(), self.isMaximized()
-        win = Window()                                 # neues Fenster zuerst, sonst beendet sich die App
+        # zuerst das neue Fenster: Es steht dann in CURRENT, und das Schliessen dieses Fensters beendet die App nicht
+        win = Window()
         win.setGeometry(geo)
         win.show_page("settings")
         win.showMaximized() if maxed else win.show()
+        self.quitting = True
         self.close()
         self.deleteLater()
 
@@ -3976,6 +4108,7 @@ class Window(QWidget):
         c = self.current()
         if self.running:
             self.start_btn.setEnabled(True)
+            self.set_info(self.running_hint())
         elif not c:
             self.start_btn.setEnabled(False)
             self.set_info(T("Controller einschalten bzw. Kabel oder Dongle anstecken. "
@@ -4002,6 +4135,8 @@ class Window(QWidget):
         self.prof_restore_btn.setEnabled(prof_ok and self.last_backup() is not None)
         if self.running:
             self.prof_note.setText(T("Zum Lesen und Schreiben des Speichers die Bridge stoppen."))
+        if self.tray is not None:
+            self.tray_run.setEnabled(self.start_btn.isEnabled())
         self.update_path_note()
         self.refresh_info()
 
@@ -4012,6 +4147,9 @@ class Window(QWidget):
         self.start_btn.style().unpolish(self.start_btn)
         self.start_btn.style().polish(self.start_btn)
         self.state.setText(text or (T("läuft") if on else T("gestoppt")))
+        if self.tray is not None:
+            self.tray.setToolTip("KP70 Bridge · " + self.state.text())
+            self.tray_run.setText(T("Stopp") if on else T("Start"))
         self.set_dot("#d9a300" if on else "#9a9a9a")
         if not on:
             self.bridge_profile = None
@@ -4551,7 +4689,7 @@ class Window(QWidget):
     def hidden(self):
         """Fenster minimiert oder nicht zu sehen? Dann nichts auslesen und nichts zeichnen."""
         handle = self.windowHandle()
-        return self.isMinimized() or (handle is not None and not handle.isExposed())
+        return not self.isVisible() or self.isMinimized() or (handle is not None and not handle.isExposed())
 
     def input_tick(self):
         if self.hidden():
@@ -4709,6 +4847,23 @@ class Window(QWidget):
         self.profile_changed()
 
     def closeEvent(self, event):
+        if self.tray is not None and self.tray.isVisible() and not self.quitting:
+            event.ignore()                             # in den Systembereich, die Bridge laeuft weiter
+            self.hide()
+            if self.settings.value("tray_hint", "") != "shown":
+                self.settings.setValue("tray_hint", "shown")
+                self.tray.showMessage("KP70 Bridge", T("Läuft im Hintergrund weiter. Öffnen und Beenden über das "
+                                                       "Symbol im Systembereich."), app_icon(), 6000)
+            return
+        self.shutdown()
+        event.accept()
+        if CURRENT["win"] is self:                     # nach einem Sprachwechsel lebt das neue Fenster weiter
+            QApplication.quit()
+
+    def shutdown(self):
+        """Bridge beenden und aufraeumen"""
+        if self.tray is not None:
+            self.tray.hide()
         for t in (self.scan_timer, self.game_timer, self.charge_timer, self.replay_timer, self.input_timer,
                   self.sock_timer):
             t.stop()
@@ -4724,7 +4879,35 @@ class Window(QWidget):
             if not self.proc.waitForFinished(3000):
                 self.proc.closeWriteChannel()
                 self.proc.waitForFinished(3000)
-        event.accept()
+
+
+INSTANCE = f"kp70-bridge-gui-{os.getuid()}"            # lokaler Socket, ueber den ein zweiter Start Bescheid gibt
+
+
+def already_running():
+    """Laeuft die App schon, vielleicht nur im Systembereich? Dann zeigt sie ihr Fenster statt eines zweiten."""
+    sock = QLocalSocket()
+    sock.connectToServer(INSTANCE)
+    if not sock.waitForConnected(500):
+        return False
+    sock.disconnectFromServer()
+    return True
+
+
+def wait_for_second_start():
+    QLocalServer.removeServer(INSTANCE)                # Rest eines abgestuerzten Starts
+    server = QLocalServer(QApplication.instance())     # gehoert der App und lebt so lange wie sie
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+
+    def knock():
+        conn = server.nextPendingConnection()
+        conn.disconnectFromServer()
+        conn.deleteLater()
+        if CURRENT["win"] is not None:
+            CURRENT["win"].show_from_tray()
+
+    server.newConnection.connect(knock)
+    server.listen(INSTANCE)
 
 
 def main():
@@ -4735,14 +4918,18 @@ def main():
         app.setDesktopFileName("kp70-bridge")
     app.setWindowIcon(app_icon())
     app.setStyle("Fusion")                             # einheitliche Grundlage, Farben setzt das Stylesheet
+    app.setQuitOnLastWindowClosed(False)               # im Systembereich laeuft die App ohne Fenster weiter
     lang = str(QSettings("kp70", "bridge-gui").value("lang", "") or "")
     if lang not in ("de", "en"):                       # erster Start: Sprache des Systems, sonst Englisch
         lang = "de" if QLocale.system().name().startswith("de") else "en"
     LANG = lang
+    if already_running():
+        os._exit(0)
+    wait_for_second_start()
     Window().show()
     code = app.exec()
     # Qt und Python raeumen beim Beenden in unterschiedlicher Reihenfolge auf, das fuehrte beim Schliessen
-    # zu einem Speicherzugriffsfehler. Die Bridge ist hier schon beendet (closeEvent), die Einstellungen
+    # zu einem Speicherzugriffsfehler. Die Bridge ist hier schon beendet (shutdown), die Einstellungen
     # werden gesichert, danach endet der Prozess ohne weiteres Aufraeumen.
     if CURRENT["win"] is not None:
         CURRENT["win"].settings.sync()

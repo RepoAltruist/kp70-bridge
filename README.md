@@ -19,8 +19,8 @@ one and translates every effect into the KP70B's own commands.
 </picture>
 
 > [!WARNING]
-> **Early test version.** So far tested with one KP70B on the **wireless dongle** under **CachyOS (KDE
-> Plasma, Wayland)** only. USB cable, Bluetooth and other distributions are untested.
+> **Early test version.** So far tested with one KP70B on the **wireless dongle** and the **USB cable**
+> under **CachyOS (KDE Plasma, Wayland)** only. Bluetooth and other distributions are untested.
 > Please report what works and what doesn't, see [Feedback](#feedback).
 
 ## How it works
@@ -58,7 +58,7 @@ flowchart TD
 | **Live view** | 2D and 3D, from the front, back and sides, every input as it happens |
 | **Tests** | Triggers, rumble, sticks (drift, noise, roundness), every button including M1 to M6, PROFILE and AI |
 | **Autostart** | Keeps the controller in XInput mode and starts the bridge when it appears, removable at any time |
-| **App** | Light and dark (follows the system), two designs, English and German |
+| **App** | Light and dark (follows the system), two designs, English and German, keeps running in the system tray |
 
 ## Requirements
 
@@ -88,8 +88,10 @@ python3 kp70_gui.py
 3. Click **Start** at the top. The bridge needs root, so the system asks for your password once
    (pkexec).
 
-Closing the window stops the bridge and cleans up: triggers off, virtual DualSense and audio device
-removed.
+On first start the app asks whether to add itself to the application menu and what closing the window
+should do. By default it keeps running in the system tray, so the bridge keeps running while you play
+and nothing is drawn. **Quit** in the tray menu stops the bridge and cleans up: triggers off, virtual
+DualSense and audio device removed. Both can be changed under *Settings → App*.
 
 ## Autostart
 
