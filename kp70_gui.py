@@ -29,8 +29,10 @@ import math
 import os
 import re
 import select
+import shutil
 import struct
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -52,13 +54,15 @@ try:                                                   # Ansichten des Controlle
 except ImportError:                                    # Datei oder Paket qt6-svg fehlt: Hinweis statt Grafik
     SideArt = load_view = None
 
-VERSION = "1.0.0"
+VERSION = "0.1.0"
 BRIDGE = Path(__file__).resolve().parent / "kp70_bridge.py"
 APP_ICON = "input-gaming"                        # Controller-Symbol aus dem Symbolthema des Systems
 DESKTOP_FILE = Path.home() / ".local" / "share" / "applications" / "kp70-bridge.desktop"
 SETUP = Path(__file__).resolve().parent / "kp70_setup.py"
 SERVICE = "kp70-bridge.service"
 PYTHON = "/usr/bin/python3"
+APPIMAGE = os.environ.get("APPIMAGE")              # gesetzt, wenn die App aus einer AppImage laeuft
+ROOT_DIR = []                                      # Ordner mit Kopien fuer root, nur aus einer AppImage
 PIDS = {"515f": "Kabel", "5160": "Funk-Dongle"}
 MODE_NAMES = {"default": "aus", "damping": "Widerstand", "mg": "Vibration", "pistol": "Druckpunkt"}
 SINK_NAMES = {"RUNNING": "aktiv, das Spiel sendet Haptik", "IDLE": "bereit", "SUSPENDED": "bereit",
@@ -1068,6 +1072,19 @@ class Chip(Toggle):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(track, H / 2, H / 2)
         p.end()
+
+
+def for_root(path):
+    """Pfad, unter dem pkexec eine der eigenen Dateien als root starten kann. Aus einer AppImage liegen sie in
+    deren FUSE-Laufwerk, und das darf nur der eigene Nutzer lesen, nicht root. Dann gehen Bridge und Setup
+    vorher in einen eigenen Ordner, beide zusammen, weil das Setup die Bridge neben sich erwartet."""
+    if not APPIMAGE:
+        return str(path)
+    if not ROOT_DIR:
+        ROOT_DIR.append(Path(tempfile.mkdtemp(prefix="kp70-", dir=os.environ.get("XDG_RUNTIME_DIR"))))
+    for f in (BRIDGE, SETUP):
+        shutil.copyfile(f, ROOT_DIR[0] / f.name)
+    return str(ROOT_DIR[0] / path.name)
 
 
 def setup_status():
@@ -3898,14 +3915,17 @@ class Window(QWidget):
         """Eintrag im Anwendungsmenue anlegen oder entfernen (nur die eigene Datei im eigenen Ordner)."""
         def q(text):
             return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$") + '"'
-        gui_python = sys.executable or PYTHON          # dort ist PySide6 installiert, auch in einer eigenen Umgebung
+        if APPIMAGE:
+            command = q(APPIMAGE)
+        else:                                          # sys.executable: dort ist PySide6 installiert, auch im venv
+            command = f"{q(sys.executable or PYTHON)} {q(Path(__file__).resolve())}"
         try:
             if on:
                 DESKTOP_FILE.parent.mkdir(parents=True, exist_ok=True)
                 DESKTOP_FILE.write_text(
                     "[Desktop Entry]\nType=Application\nName=KP70 Bridge\n"
                     f"Comment={T('Beitong KP70B als DualSense unter Linux')}\n"
-                    f"Exec={q(gui_python)} {q(Path(__file__).resolve())}\nIcon={APP_ICON}\nTerminal=false\n"
+                    f"Exec={command}\nIcon={APP_ICON}\nTerminal=false\n"
                     "Categories=Game;Settings;HardwareSettings;\nStartupWMClass=kp70-bridge\nX-KP70-Bridge=true\n",
                     encoding="utf-8")
             elif DESKTOP_FILE.is_file() and "X-KP70-Bridge=true" in DESKTOP_FILE.read_text(encoding="utf-8"):
@@ -4200,7 +4220,7 @@ class Window(QWidget):
             QMessageBox.warning(self, "KP70 Bridge", T("Bitte als normaler Nutzer starten, nicht mit sudo."))
             return
         self.stop_helper()
-        args = [PYTHON, "-u", str(BRIDGE), "--control", "--user", str(os.getuid()), "--rumble", "hid",
+        args = [PYTHON, "-u", for_root(BRIDGE), "--control", "--user", str(os.getuid()), "--rumble", "hid",
                 "--kp-hidraw", c["hidraw"]]
         save_profiles(self.profiles)
         args += ["--profiles", str(PROFILES_FILE)]      # die Bridge waehlt das Profil zum laufenden Spiel
@@ -4321,7 +4341,7 @@ class Window(QWidget):
             self.helper = QProcess(self)
             self.helper.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
             self.helper.readyReadStandardOutput.connect(self.helper_output)
-            self.helper.start("pkexec", [PYTHON, "-u", str(BRIDGE), "--direct", "--kp-hidraw", c["hidraw"]])
+            self.helper.start("pkexec", [PYTHON, "-u", for_root(BRIDGE), "--direct", "--kp-hidraw", c["hidraw"]])
         self.helper.write((line + "\n").encode())
         return True
 
@@ -4685,7 +4705,7 @@ class Window(QWidget):
         for t in self.toggles:
             t.setEnabled(False)
         self.setup_note.setText(T("Richte ein …"))
-        proc.start("pkexec", [PYTHON, str(SETUP)] + args)
+        proc.start("pkexec", [PYTHON, for_root(SETUP)] + args)
 
     def hidden(self):
         """Fenster minimiert oder nicht zu sehen? Dann nichts auslesen und nichts zeichnen."""
@@ -4935,6 +4955,8 @@ def main():
     if CURRENT["win"] is not None:
         CURRENT["win"].settings.sync()
     sys.stdout.flush()
+    if ROOT_DIR:
+        shutil.rmtree(ROOT_DIR[0], ignore_errors=True)
     os._exit(code if isinstance(code, int) else 0)
 
 

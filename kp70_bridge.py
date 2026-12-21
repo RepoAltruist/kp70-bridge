@@ -116,7 +116,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "0.1.0"
 OUT = {"clients": [], "service": False, "tail": collections.deque(maxlen=300)}
 
 

@@ -62,17 +62,47 @@ flowchart TD
 
 ## Voraussetzungen
 
-- Linux mit systemd, udev und polkit
-- Python 3.10 oder neuer
-- PySide6 (Qt 6) mit QtSvg
+- Linux auf x86_64 mit systemd, udev und polkit
+- `python3` des Systems. Damit läuft die Bridge als root, sie braucht nur die Standardbibliothek. Für die
+  App bringt die AppImage ihr eigenes Python und Qt mit.
 - PipeWire mit `pipewire-pulse` (`pactl`, `parec`), nur für die Audio-Haptik
 - Kernel-Module `xpad`, `uhid` und `hid_playstation` (in gängigen Kerneln enthalten)
+
+## Schnellstart
+
+1. `KP70_Bridge-<Version>-x86_64.AppImage` unter [Releases](../../releases) herunterladen und dorthin legen,
+   wo sie bleiben soll, zum Beispiel nach `~/Applications`. Der Menüeintrag zeigt auf diesen Ort.
+2. Ausführbar machen und als **normaler Nutzer** starten, nicht mit sudo:
+   ```
+   chmod +x KP70_Bridge-*-x86_64.AppImage
+   ./KP70_Bridge-*-x86_64.AppImage
+   ```
+   In den meisten Dateimanagern geht das auch über *Eigenschaften → Als Programm ausführen* und Doppelklick.
+3. Unter *Übersicht → Automatisch starten* **XInput-Modus halten** einschalten. Der KP70B muss für
+   alles Weitere im XInput-Modus sein.
+4. Oben auf **Start** klicken. Die Bridge braucht Root-Rechte, deshalb fragt das System einmal nach
+   dem Passwort (pkexec).
+
+Beim ersten Start fragt die App, ob sie ins Anwendungsmenü soll und was beim Schließen des Fensters
+passiert. Standard: Sie läuft im Systembereich weiter, die Bridge also auch, und beim Spielen wird
+nichts gezeichnet. **Beenden** im Menü des Symbols stoppt die Bridge und räumt auf: Trigger aus,
+virtueller DualSense und Audiogerät entfernt. Beides lässt sich unter *Einstellungen → App* ändern.
+
+## Aus dem Quellcode starten
+
+Braucht Python 3.10 oder neuer und PySide6 (Qt 6) mit QtSvg:
 
 | Distribution | PySide6 installieren |
 |---|---|
 | Arch, CachyOS, Manjaro | `sudo pacman -S pyside6` |
 | Fedora | `sudo dnf install python3-pyside6` |
 | Debian 13, Ubuntu 26.04 und neuer | `sudo apt install python3-pyside6.qtwidgets python3-pyside6.qtsvg python3-pyside6.qtnetwork` |
+
+```
+git clone https://github.com/RepoAltruist/kp70-bridge.git
+cd kp70-bridge
+python3 kp70_gui.py
+```
 
 Ohne PySide6-Paket (zum Beispiel Ubuntu 24.04) kommt es in eine eigene Python-Umgebung, und die App
 startet mit deren Python. Unter Debian und Ubuntu braucht das vorher `python3-venv`.
@@ -83,29 +113,7 @@ python3 -m venv ~/.local/share/kp70-bridge/venv
 ~/.local/share/kp70-bridge/venv/bin/python kp70_gui.py
 ```
 
-Der Menüeintrag nutzt dann dasselbe Python.
-
-## Schnellstart
-
-```
-git clone https://github.com/RepoAltruist/kp70-bridge.git
-cd kp70-bridge
-python3 kp70_gui.py
-```
-
-Ohne git: die neueste Version unter [Releases](../../releases) herunterladen, entpacken und im Ordner
-`python3 kp70_gui.py` ausführen.
-
-1. Die App als **normaler Nutzer** starten, nicht mit sudo.
-2. Unter *Übersicht → Automatisch starten* **XInput-Modus halten** einschalten. Der KP70B muss für
-   alles Weitere im XInput-Modus sein.
-3. Oben auf **Start** klicken. Die Bridge braucht Root-Rechte, deshalb fragt das System einmal nach
-   dem Passwort (pkexec).
-
-Beim ersten Start fragt die App, ob sie ins Anwendungsmenü soll und was beim Schließen des Fensters
-passiert. Standard: Sie läuft im Systembereich weiter, die Bridge also auch, und beim Spielen wird
-nichts gezeichnet. **Beenden** im Menü des Symbols stoppt die Bridge und räumt auf: Trigger aus,
-virtueller DualSense und Audiogerät entfernt. Beides lässt sich unter *Einstellungen → App* ändern.
+Der Menüeintrag nutzt dann dasselbe Python. `bash appimage/build.sh` baut die AppImage selbst.
 
 ## Autostart
 
@@ -137,6 +145,7 @@ sudo python3 kp70_setup.py uninstall all     # entfernt alles wieder
 ## Fehlersuche
 
 - In der App: Seite **Fehlersuche**
+- AppImage startet nicht, weil FUSE fehlt: `./KP70_Bridge-*-x86_64.AppImage --appimage-extract-and-run`
 - Bridge als Dienst: `journalctl -u kp70-bridge -n 50`
 - XInput-Regel: `journalctl -t kp70-msos -n 10`
 
@@ -159,6 +168,7 @@ Rückmeldungen gerne unter [Issues](../../issues), am besten mit:
 | `kp70_pad_view.py` | Controller-Grafiken der Live-Ansicht |
 | `kp70_buttons.py` | Diagnose: zeigt, welche Signale eine Taste sendet |
 | `assets/` | Controller-Grafiken (SVG) |
+| `appimage/build.sh` | Baut die AppImage |
 
 Die App speichert ihre Einstellungen in `~/.config/kp70/`, auf Wunsch dazu einen Menü-Eintrag in
 `~/.local/share/applications/`.
