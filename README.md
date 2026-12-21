@@ -72,7 +72,18 @@ flowchart TD
 |---|---|
 | Arch, CachyOS, Manjaro | `sudo pacman -S pyside6` |
 | Fedora | `sudo dnf install python3-pyside6` |
-| other | `pip install --user PySide6` |
+| Debian 13, Ubuntu 26.04 and newer | `sudo apt install python3-pyside6.qtwidgets python3-pyside6.qtsvg python3-pyside6.qtnetwork` |
+
+Without a PySide6 package (for example Ubuntu 24.04), install it into a separate Python environment
+and start the app with that Python. On Debian and Ubuntu this needs `python3-venv` first.
+
+```
+python3 -m venv ~/.local/share/kp70-bridge/venv
+~/.local/share/kp70-bridge/venv/bin/pip install PySide6
+~/.local/share/kp70-bridge/venv/bin/python kp70_gui.py
+```
+
+The menu entry then uses the same Python.
 
 ## Quick start
 
@@ -81,6 +92,9 @@ git clone https://github.com/RepoAltruist/kp70-bridge.git
 cd kp70-bridge
 python3 kp70_gui.py
 ```
+
+Without git: download the latest version under [Releases](../../releases), unpack it and run
+`python3 kp70_gui.py` in that folder.
 
 1. Start the app as a **normal user**, not with sudo.
 2. Switch on **Keep XInput mode** under *Home → Start automatically*. The KP70B has to be in

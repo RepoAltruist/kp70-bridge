@@ -3898,13 +3898,14 @@ class Window(QWidget):
         """Eintrag im Anwendungsmenue anlegen oder entfernen (nur die eigene Datei im eigenen Ordner)."""
         def q(text):
             return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$") + '"'
+        gui_python = sys.executable or PYTHON          # dort ist PySide6 installiert, auch in einer eigenen Umgebung
         try:
             if on:
                 DESKTOP_FILE.parent.mkdir(parents=True, exist_ok=True)
                 DESKTOP_FILE.write_text(
                     "[Desktop Entry]\nType=Application\nName=KP70 Bridge\n"
                     f"Comment={T('Beitong KP70B als DualSense unter Linux')}\n"
-                    f"Exec={q(PYTHON)} {q(Path(__file__).resolve())}\nIcon={APP_ICON}\nTerminal=false\n"
+                    f"Exec={q(gui_python)} {q(Path(__file__).resolve())}\nIcon={APP_ICON}\nTerminal=false\n"
                     "Categories=Game;Settings;HardwareSettings;\nStartupWMClass=kp70-bridge\nX-KP70-Bridge=true\n",
                     encoding="utf-8")
             elif DESKTOP_FILE.is_file() and "X-KP70-Bridge=true" in DESKTOP_FILE.read_text(encoding="utf-8"):
